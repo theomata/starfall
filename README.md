@@ -27,6 +27,7 @@ Then open <http://localhost:8000>. The server is only needed to serve the static
 | Hold left mouse button or `Space` | Fire |
 | `P` | Pause or resume |
 | `Enter` | Launch or resume from the overlay |
+| Difficulty selector | Choose Easy, Normal, or Hard before starting or restarting |
 
 On touch-enabled devices, dragging controls the aim. Movement and firing are designed primarily for keyboard and mouse.
 
@@ -37,9 +38,10 @@ On touch-enabled devices, dragging controls the aim. Movement and firing are des
 - Destroyed asteroids have an 18% chance to drop a floating power-up cache. Up to three caches can be on screen at once; each expires after 12 seconds.
 - Shoot a cache five times to break it and activate its boost; touching it does not collect it. The cache artwork changes after each hit.
 - A boost lasts 10 seconds, and a newly opened cache replaces the current boost: **Fast Shots** travel faster, **Laser Bolts** are fast glowing projectiles, and **Triple Shot** fires a three-projectile spread.
+- Choose a difficulty before launching. Easy starts with four lives, slower asteroids, fewer asteroids per wave, and a 24% cache drop chance. Normal uses the standard game settings: three lives and an 18% drop chance. Hard starts with two lives, asteroids 30% faster, more asteroids per wave, and a 12% drop chance.
 - Clear all asteroids to advance to the next wave. Later waves contain more asteroids, up to a maximum of ten large starting rocks, and move faster.
-- The ship has three lives. A collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
-- Your best score is saved in the browser's `localStorage` on the current device and browser.
+- A collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
+- Best scores are saved separately for each difficulty in the browser's `localStorage` on the current device and browser.
 
 ## Implementation
 
@@ -54,7 +56,7 @@ The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **
 - The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, cache hit counts and boost timers, collisions, wave progression, and particles are updated in JavaScript.
 - The simulation uses simple circular collision bounds, screen-edge wrapping for the ship and asteroids, off-screen bullet cleanup, ship acceleration and drag, and split-on-destruction asteroid behavior.
 - The HUD and start, pause, and game-over overlays are regular accessible HTML elements layered over the WebGL canvas.
-- High scores are stored locally under the `starfall-best` key.
+- Difficulty-specific high scores are stored locally; the existing `starfall-best` score is retained as the Normal-mode legacy score.
 
 ## Browser requirements
 
