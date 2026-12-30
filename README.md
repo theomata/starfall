@@ -1,0 +1,76 @@
+# Starfall
+
+**Starfall** is a single-player, top-down asteroid-survival arcade game built with the WebGL 2 API. Pilot a small ship through an endless asteroid belt, break rocks into smaller fragments, and survive as the waves become more crowded and dangerous. It was created as an individual WebGL game project for **Lab 3 – Game Using WebGL**.
+
+## Play the game
+
+No install, build step, package manager, or external library is required.
+
+1. Clone or download this repository.
+2. Open `index.html` in a modern browser with WebGL 2 enabled.
+3. Select **Launch mission**.
+
+If your browser restricts WebGL when opening local files, serve the project folder from a local HTTP server instead. For example, if Python is installed:
+
+```sh
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. The server is only needed to serve the static files; the game itself uses no network resources.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `W`, `A`, `S`, `D` or arrow keys | Move the ship |
+| Mouse | Aim the ship |
+| Hold left mouse button or `Space` | Fire |
+| `P` | Pause or resume |
+| `Enter` | Launch or resume from the overlay |
+
+On touch-enabled devices, dragging controls the aim. Movement and firing are designed primarily for keyboard and mouse.
+
+## Objective and rules
+
+- Destroy asteroids with your shots and earn points. Large rocks are worth 20 points, medium fragments 50, and the smallest fragments 100.
+- Each destroyed large or medium asteroid splits into two smaller pieces.
+- Clear all asteroids to advance to the next wave. Later waves contain more asteroids, up to a maximum of ten large starting rocks, and move faster.
+- The ship has three lives. A collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
+- Your best score is saved in the browser's `localStorage` on the current device and browser.
+
+## Implementation
+
+The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **WebGL 2**; it has no framework or third-party dependencies.
+
+- A custom vertex shader converts pixel-space positions to clip space. A fragment shader passes per-vertex colors to the canvas.
+- Circles, polygons, line segments, stars, asteroids, bullets, the ship, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
+- Canvas resolution follows the viewport and is capped at a device-pixel ratio of 2 for crisp rendering without excessive buffer size.
+- The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, collisions, wave progression, and particles are updated in JavaScript.
+- The simulation uses simple circular collision bounds, screen-edge wrapping, ship acceleration and drag, and split-on-destruction asteroid behavior.
+- The HUD and start, pause, and game-over overlays are regular accessible HTML elements layered over the WebGL canvas.
+- High scores are stored locally under the `starfall-best` key.
+
+## Browser requirements
+
+A browser and graphics driver supporting **WebGL 2** are required. The game shows an explanation in its launch screen if WebGL 2 cannot be initialized. A keyboard and mouse are recommended.
+
+## Project files
+
+```text
+.
+├── index.html   # Game, WebGL shaders, styles, and interface
+└── README.md    # Game documentation
+```
+
+## Publishing and submission
+
+To submit the project, create a **public** repository on GitHub, push these files, and submit that repository's URL on MOLE. For example:
+
+```sh
+git init
+git add index.html README.md
+git commit -m "Create Starfall WebGL game"
+git branch -M main
+git remote add origin https://github.com/YOUR-USERNAME/starfall.git
+git push -u origin main
+```
