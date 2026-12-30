@@ -34,8 +34,9 @@ On touch-enabled devices, dragging controls the aim. Movement and firing are des
 
 - Destroy asteroids with your shots and earn points. Large rocks are worth 20 points, medium fragments 50, and the smallest fragments 100.
 - Each destroyed large or medium asteroid splits into two smaller pieces.
-- Destroyed asteroids have an 18% chance to drop a floating power-up. Up to three drops can be on screen at once; each expires after 12 seconds.
-- Collecting a power-up activates one weapon boost for 10 seconds. A new pickup replaces the current boost: **Fast Shots** travel faster, **Laser Bolts** are fast glowing projectiles, and **Triple Shot** fires a three-projectile spread.
+- Destroyed asteroids have an 18% chance to drop a floating power-up cache. Up to three caches can be on screen at once; each expires after 12 seconds.
+- Shoot a cache five times to break it and activate its boost; touching it does not collect it. The cache artwork changes after each hit.
+- A boost lasts 10 seconds, and a newly opened cache replaces the current boost: **Fast Shots** travel faster, **Laser Bolts** are fast glowing projectiles, and **Triple Shot** fires a three-projectile spread.
 - Clear all asteroids to advance to the next wave. Later waves contain more asteroids, up to a maximum of ten large starting rocks, and move faster.
 - The ship has three lives. A collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
 - Your best score is saved in the browser's `localStorage` on the current device and browser.
@@ -44,12 +45,13 @@ On touch-enabled devices, dragging controls the aim. Movement and firing are des
 
 The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **WebGL 2**; it has no framework or third-party dependencies.
 
-- Custom WebGL 2 shaders render both colored geometry and textured sprites. PNG textures are loaded locally, with linear filtering and alpha blending.
+- Custom WebGL 2 shaders render both colored geometry and textured sprites. Local PNG and SVG textures are loaded with linear filtering and alpha blending.
 - The galaxy background is cropped to fill the viewport without stretching. The ship and asteroids use centered, rotating sprites; the alien artwork appears on the launch and pause overlays.
-- If a gameplay texture cannot load, an on-screen error identifies the failed asset and the game uses its procedural graphics as a fallback where available.
+- Power-up caches use the matching SVG for their current hit stage; the HUD shows the icon for the activated boost.
+- If an asset cannot load, an on-screen error identifies the failed file and the game uses its procedural graphics as a fallback where available.
 - Circles, polygons, line segments, fallback stars, bullets, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
 - Canvas resolution follows the viewport and is capped at a device-pixel ratio of 2 for crisp rendering without excessive buffer size.
-- The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, power-up drops and timers, collisions, wave progression, and particles are updated in JavaScript.
+- The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, cache hit counts and boost timers, collisions, wave progression, and particles are updated in JavaScript.
 - The simulation uses simple circular collision bounds, screen-edge wrapping for the ship and asteroids, off-screen bullet cleanup, ship acceleration and drag, and split-on-destruction asteroid behavior.
 - The HUD and start, pause, and game-over overlays are regular accessible HTML elements layered over the WebGL canvas.
 - High scores are stored locally under the `starfall-best` key.
@@ -67,7 +69,15 @@ A browser and graphics driver supporting **WebGL 2** are required. The game show
 │   ├── asteroid-large.png        # Large asteroid sprite
 │   ├── asteroid-medium.png       # Medium asteroid sprite
 │   ├── asteroid-small.png        # Small asteroid sprite
+│   ├── boost-cache-hit-0.svg     # Undamaged power-up cache
+│   ├── boost-cache-hit-1.svg     # Cache after one hit
+│   ├── boost-cache-hit-2.svg     # Cache after two hits
+│   ├── boost-cache-hit-3.svg     # Cache after three hits
+│   ├── boost-cache-hit-4.svg     # Cache after four hits
 │   ├── galaxy-background.png     # Space background
+│   ├── icon-fast-shots.svg       # Fast Shots boost icon
+│   ├── icon-laser-bolts.svg      # Laser Bolts boost icon
+│   ├── icon-triple-shot.svg      # Triple Shot boost icon
 │   └── ship.png                  # Player ship sprite
 ├── index.html                    # Game, WebGL shaders, styles, and interface
 └── README.md                     # Game documentation

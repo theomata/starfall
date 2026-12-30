@@ -72,6 +72,7 @@
     #powerup-indicator[hidden] { display: none; }
     #powerup-name { color: #70e4e5; font-size: 11px; letter-spacing: .08em; }
     #powerup-timer { color: #aab4cc; font-variant-numeric: tabular-nums; }
+    #powerup-icon { width: 28px; height: 28px; object-fit: contain; }
     @media (max-width: 520px) {
       .hud { padding-top: 18px; }
       .brand strong, .stat strong { font-size: 16px; }
@@ -94,7 +95,7 @@
   <div class="controls"><kbd>W A S D</kbd> move &nbsp; <kbd>MOUSE</kbd> aim &nbsp; <kbd>CLICK</kbd> / <kbd>SPACE</kbd> fire &nbsp; <kbd>P</kbd> pause</div>
   <div id="asset-status" role="status" aria-live="polite" hidden></div>
   <div id="powerup-indicator" hidden>
-    <span>BOOST</span><strong id="powerup-name" aria-live="polite"></strong><span id="powerup-timer"></span>
+    <span>BOOST</span><img id="powerup-icon" alt=""><strong id="powerup-name" aria-live="polite"></strong><span id="powerup-timer"></span>
   </div>
   <section class="overlay" id="overlay">
     <div class="panel">
@@ -201,6 +202,7 @@
       const waveEl = document.querySelector("#wave");
       const livesEl = document.querySelector("#lives");
       const powerupIndicator = document.querySelector("#powerup-indicator");
+      const powerupIcon = document.querySelector("#powerup-icon");
       const powerupName = document.querySelector("#powerup-name");
       const powerupTimer = document.querySelector("#powerup-timer");
       const overlay = document.querySelector("#overlay");
@@ -216,9 +218,9 @@
       const powerups = [];
       const particles = [];
       const powerupTypes = {
-        speed: { label: "FAST SHOTS", color: [0.3, 0.9, 1, 1] },
-        laser: { label: "LASER BOLTS", color: [0.55, 0.55, 1, 1] },
-        triple: { label: "TRIPLE SHOT", color: [1, 0.45, 0.82, 1] }
+        speed: { label: "FAST SHOTS", color: [0.3, 0.9, 1, 1], icon: "assets/icon-fast-shots.svg" },
+        laser: { label: "LASER BOLTS", color: [0.55, 0.55, 1, 1], icon: "assets/icon-laser-bolts.svg" },
+        triple: { label: "TRIPLE SHOT", color: [1, 0.45, 0.82, 1], icon: "assets/icon-triple-shot.svg" }
       };
       let vertices = [];
       let width = 0;
@@ -241,7 +243,12 @@
         ship: "assets/ship.png",
         asteroidLarge: "assets/asteroid-large.png",
         asteroidMedium: "assets/asteroid-medium.png",
-        asteroidSmall: "assets/asteroid-small.png"
+        asteroidSmall: "assets/asteroid-small.png",
+        cache0: "assets/boost-cache-hit-0.svg",
+        cache1: "assets/boost-cache-hit-1.svg",
+        cache2: "assets/boost-cache-hit-2.svg",
+        cache3: "assets/boost-cache-hit-3.svg",
+        cache4: "assets/boost-cache-hit-4.svg"
       };
       const assetFailures = [];
       bestEl.textContent = String(best).padStart(5, "0");
@@ -255,6 +262,7 @@
       const alienImage = document.querySelector(".mascot");
       alienImage.addEventListener("error", () => reportAssetFailure(new Error("Could not load assets/alien.png")));
       if (alienImage.complete && !alienImage.naturalWidth) reportAssetFailure(new Error("Could not load assets/alien.png"));
+      powerupIcon.addEventListener("error", () => reportAssetFailure(new Error(`Could not load ${powerupIcon.getAttribute("src")}`)));
       function loadTexture(name, source) {
         return new Promise((resolve, reject) => {
           const image = new Image();
@@ -423,11 +431,12 @@
         const speed = 12 + Math.random() * 22;
         powerups.push({
           x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-          type: types[Math.floor(Math.random() * types.length)], life: 12, phase: Math.random() * Math.PI * 2
+          type: types[Math.floor(Math.random() * types.length)], hits: 0, life: 12, phase: Math.random() * Math.PI * 2
         });
       }
-      function collectPowerup(powerup) {
+      function activatePowerup(powerup) {
         activePowerup = { type: powerup.type, remaining: 10 };
+        powerupIcon.src = powerupTypes[powerup.type].icon;
         powerupName.textContent = powerupTypes[powerup.type].label;
         powerupTimer.textContent = "10.0s";
         powerupIndicator.hidden = false;
@@ -505,12 +514,7 @@
           powerup.x += powerup.vx * dt; powerup.y += powerup.vy * dt;
           powerup.phase += dt * 2.5; powerup.life -= dt;
           wrap(powerup, 18);
-          if (powerup.life <= 0) {
-            powerups.splice(i, 1);
-          } else if (Math.hypot(ship.x - powerup.x, ship.y - powerup.y) < 28) {
-            powerups.splice(i, 1);
-            collectPowerup(powerup);
-          }
+          if (powerup.life <= 0) powerups.splice(i, 1);
         }
         for (let i = bullets.length - 1; i >= 0; i--) {
           const bullet = bullets[i];
@@ -523,6 +527,23 @@
         for (const asteroid of asteroids) {
           asteroid.x += asteroid.vx * dt; asteroid.y += asteroid.vy * dt;
           asteroid.rotation += asteroid.spin * dt; wrap(asteroid, asteroid.radius);
+        }
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const bullet = bullets[i];
+          for (let j = powerups.length - 1; j >= 0; j--) {
+            const powerup = powerups[j];
+            if (distanceToSegment(powerup.x, powerup.y, bullet.previousX, bullet.previousY,
+              bullet.x, bullet.y) >= 22 + bullet.radius) continue;
+            bullets.splice(i, 1);
+            powerup.hits++;
+            burst(powerup.x, powerup.y, powerupTypes[powerup.type].color, 5, 55);
+            if (powerup.hits >= 5) {
+              powerups.splice(j, 1);
+              activatePowerup(powerup);
+              burst(powerup.x, powerup.y, powerupTypes[powerup.type].color, 22, 140);
+            }
+            break;
+          }
         }
         for (let i = asteroids.length - 1; i >= 0; i--) {
           const asteroid = asteroids[i];
@@ -594,6 +615,9 @@
           circle(powerup.x - 6, powerup.y, 3, bright, 8);
           circle(powerup.x, powerup.y, 3, bright, 8);
           circle(powerup.x + 6, powerup.y, 3, bright, 8);
+        }
+        for (let i = 0; i < powerup.hits; i++) {
+          circle(powerup.x - 8 + i * 4, powerup.y + 11, 1.5, [1, .5, .75, alpha], 6);
         }
       }
       function drawColoredVertices() {
@@ -692,7 +716,11 @@
           }
         }
         vertices = [];
-        for (const powerup of powerups) drawPowerup(powerup);
+        for (const powerup of powerups) {
+          const cacheTexture = textures[`cache${powerup.hits}`];
+          if (cacheTexture) drawTexture(cacheTexture, powerup.x, powerup.y, 48, 48, powerup.phase * .12);
+          else drawPowerup(powerup);
+        }
         drawColoredVertices();
         vertices = [];
         for (const bullet of bullets) {
