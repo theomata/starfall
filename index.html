@@ -245,9 +245,9 @@
         triple: { label: "TRIPLE SHOT", color: [1, 0.45, 0.82, 1], icon: "assets/icon-triple-shot.svg" }
       };
       const difficultySettings = {
-        easy: { label: "Easy", speed: .75, asteroidCount: .75, lives: 4, cacheDropChance: .24 },
-        normal: { label: "Normal", speed: 1, asteroidCount: 1, lives: 3, cacheDropChance: .18 },
-        hard: { label: "Hard", speed: 1.3, asteroidCount: 1.25, lives: 2, cacheDropChance: .12 }
+        easy: { label: "Easy", speed: .9, startingAsteroids: 5, asteroidsPerWave: 1, maxAsteroids: 12, spawnInterval: .7, lives: 4, cacheDropChance: .24 },
+        normal: { label: "Normal", speed: 1.2, startingAsteroids: 8, asteroidsPerWave: 2, maxAsteroids: 20, spawnInterval: .45, lives: 3, cacheDropChance: .18 },
+        hard: { label: "Hard", speed: 1.5, startingAsteroids: 12, asteroidsPerWave: 3, maxAsteroids: 28, spawnInterval: .28, lives: 2, cacheDropChance: .12 }
       };
       let vertices = [];
       let width = 0;
@@ -255,6 +255,8 @@
       let lastTime = 0;
       let shootCooldown = 0;
       let waveDelay = 0;
+      let asteroidsToSpawn = 0;
+      let spawnTimer = 0;
       let score = 0;
       let lives = 3;
       let wave = 1;
@@ -408,19 +410,29 @@
           const r = radius * (.76 + Math.random() * .34);
           return [Math.cos(angle) * r, Math.sin(angle) * r];
         });
-        const angle = Math.random() * Math.PI * 2;
-        const speed = (20 + Math.random() * 30) * (1 + (wave - 1) * .07) * difficultySettings[difficulty].speed;
+        const targetAngle = Math.atan2(ship.y - y, ship.x - x);
+        const angle = targetAngle + (Math.random() - .5) * .7;
+        const speed = (55 + Math.random() * 45) * (1 + (wave - 1) * .07) * difficultySettings[difficulty].speed;
         return { x, y, radius, level, shape, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
           spin: (Math.random() - .5) * 1.25, rotation: Math.random() * Math.PI * 2 };
       }
+      function spawnAsteroid() {
+        const radius = 30 + Math.random() * 18;
+        const margin = radius * 1.25;
+        const edge = Math.floor(Math.random() * 4);
+        let x, y;
+        if (edge === 0) { x = -margin; y = Math.random() * height; }
+        else if (edge === 1) { x = width + margin; y = Math.random() * height; }
+        else if (edge === 2) { x = Math.random() * width; y = -margin; }
+        else { x = Math.random() * width; y = height + margin; }
+        const asteroid = makeAsteroid(x, y, radius);
+        asteroid.entering = true;
+        asteroids.push(asteroid);
+      }
       function startWave() {
-        const count = Math.min(Math.round((3 + wave) * difficultySettings[difficulty].asteroidCount), 10);
-        for (let i = 0; i < count; i++) {
-          let x, y;
-          do { x = Math.random() * width; y = Math.random() * height; }
-          while (Math.hypot(x - ship.x, y - ship.y) < 150 && width * height > 40000);
-          asteroids.push(makeAsteroid(x, y, 30 + Math.random() * 18));
-        }
+        const settings = difficultySettings[difficulty];
+        asteroidsToSpawn = Math.min(settings.startingAsteroids + (wave - 1) * settings.asteroidsPerWave, settings.maxAsteroids);
+        spawnTimer = settings.spawnInterval;
         waveEl.textContent = String(wave).padStart(2, "0");
       }
       function resetGame() {
@@ -430,6 +442,7 @@
         bestEl.textContent = String(best).padStart(5, "0");
         score = 0; lives = difficultySettings[difficulty].lives; wave = 1;
         bullets.length = 0; asteroids.length = 0; powerups.length = 0; particles.length = 0;
+        asteroidsToSpawn = 0; spawnTimer = 0;
         activePowerup = null; powerupIndicator.hidden = true;
         ship = { x: width / 2, y: height / 2, vx: 0, vy: 0, angle: -Math.PI / 2, invulnerable: 2 };
         shootCooldown = 0; waveDelay = 0;
@@ -526,6 +539,7 @@
             const child = makeAsteroid(asteroid.x + (Math.random() - .5) * 12, asteroid.y + (Math.random() - .5) * 12,
               asteroid.radius * .58, asteroid.level - 1);
             child.vx += asteroid.vx * .45; child.vy += asteroid.vy * .45;
+            child.entering = asteroid.entering;
             asteroids.push(child);
           }
         }
@@ -555,6 +569,14 @@
         ship.angle = Math.atan2(pointer.y - ship.y, pointer.x - ship.x);
         if ((firing || keys.has(" ")) && shootCooldown <= 0) shoot();
 
+        if (asteroidsToSpawn > 0) {
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnAsteroid();
+            asteroidsToSpawn--;
+            spawnTimer = difficultySettings[difficulty].spawnInterval;
+          }
+        }
         for (let i = powerups.length - 1; i >= 0; i--) {
           const powerup = powerups[i];
           powerup.x += powerup.vx * dt; powerup.y += powerup.vy * dt;
@@ -572,7 +594,12 @@
         }
         for (const asteroid of asteroids) {
           asteroid.x += asteroid.vx * dt; asteroid.y += asteroid.vy * dt;
-          asteroid.rotation += asteroid.spin * dt; wrap(asteroid, asteroid.radius);
+          asteroid.rotation += asteroid.spin * dt;
+          if (asteroid.entering) {
+            if (asteroid.x >= 0 && asteroid.x <= width && asteroid.y >= 0 && asteroid.y <= height) asteroid.entering = false;
+          } else {
+            wrap(asteroid, asteroid.radius);
+          }
         }
         for (let i = bullets.length - 1; i >= 0; i--) {
           const bullet = bullets[i];
@@ -620,9 +647,11 @@
           particle.life -= dt;
           if (particle.life <= 0) particles.splice(i, 1);
         }
-        if (!asteroids.length) {
+        if (!asteroids.length && asteroidsToSpawn === 0) {
           waveDelay += dt;
           if (waveDelay > 1.1) { wave++; waveDelay = 0; startWave(); }
+        } else {
+          waveDelay = 0;
         }
       }
 
