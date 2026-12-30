@@ -76,14 +76,19 @@
     #asset-status[hidden] { display: none; }
     #powerup-indicator {
       position: fixed; z-index: 1; top: 78px; left: 50%; transform: translateX(-50%);
-      display: flex; align-items: center; gap: 10px; padding: 8px 13px; border: 1px solid #70e4e566;
+      display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;
+      max-width: calc(100% - 32px); padding: 8px 13px; border: 1px solid #70e4e566;
       border-radius: 7px; background: #10182ddd; box-shadow: 0 0 22px #70e4e522;
-      color: #dffbff; font-size: 11px; white-space: nowrap;
+      color: #dffbff; font-size: 11px;
     }
     #powerup-indicator[hidden] { display: none; }
-    #powerup-name { color: #70e4e5; font-size: 11px; letter-spacing: .08em; }
-    #powerup-timer { color: #aab4cc; font-variant-numeric: tabular-nums; }
-    #powerup-icon { width: 28px; height: 28px; object-fit: contain; }
+    #powerup-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+    .powerup-entry {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px;
+      border: 1px solid #70e4e533; border-radius: 5px; color: #70e4e5; white-space: nowrap;
+    }
+    .powerup-entry img { width: 20px; height: 20px; object-fit: contain; }
+    .powerup-duration { color: #aab4cc; font-variant-numeric: tabular-nums; }
     @media (max-width: 520px) {
       .hud { padding-top: 18px; }
       .brand strong, .stat strong { font-size: 16px; }
@@ -106,7 +111,7 @@
   <div class="controls"><kbd>W A S D</kbd> move &nbsp; <kbd>MOUSE</kbd> aim &nbsp; <kbd>CLICK</kbd> / <kbd>SPACE</kbd> fire &nbsp; <kbd>P</kbd> pause</div>
   <div id="asset-status" role="status" aria-live="polite" hidden></div>
   <div id="powerup-indicator" hidden>
-    <span>BOOST</span><img id="powerup-icon" alt=""><strong id="powerup-name" aria-live="polite"></strong><span id="powerup-timer"></span>
+    <span>BOOSTS</span><div id="powerup-list" aria-label="Active power-ups" aria-live="off"></div>
   </div>
   <section class="overlay" id="overlay">
     <div class="panel">
@@ -224,9 +229,7 @@
       const difficultyPicker = document.querySelector("#difficulty-picker");
       const difficultyDisplay = document.querySelector("#difficulty-display");
       const powerupIndicator = document.querySelector("#powerup-indicator");
-      const powerupIcon = document.querySelector("#powerup-icon");
-      const powerupName = document.querySelector("#powerup-name");
-      const powerupTimer = document.querySelector("#powerup-timer");
+      const powerupList = document.querySelector("#powerup-list");
       const overlay = document.querySelector("#overlay");
       const startButton = document.querySelector("#start");
       const overlayKicker = document.querySelector("#overlay-kicker");
@@ -242,7 +245,9 @@
       const powerupTypes = {
         speed: { label: "FAST SHOTS", color: [0.3, 0.9, 1, 1], icon: "assets/icon-fast-shots.svg" },
         laser: { label: "LASER BOLTS", color: [0.55, 0.55, 1, 1], icon: "assets/icon-laser-bolts.svg" },
-        triple: { label: "TRIPLE SHOT", color: [1, 0.45, 0.82, 1], icon: "assets/icon-triple-shot.svg" }
+        triple: { label: "TRIPLE SHOT", color: [1, 0.45, 0.82, 1], icon: "assets/icon-triple-shot.svg" },
+        life: { label: "EXTRA LIFE", color: [1, 0.35, 0.55, 1], icon: "assets/icon-extra-life.svg" },
+        shield: { label: "SHIELD", color: [0.3, 0.8, 1, 1], icon: "assets/icon-shield.svg" }
       };
       const difficultySettings = {
         easy: { label: "Easy", speed: .9, startingAsteroids: 5, asteroidsPerWave: 1, maxAsteroids: 12, spawnInterval: .7, lives: 4, cacheDropChance: .24 },
@@ -266,7 +271,7 @@
       let pointer = { x: innerWidth / 2, y: innerHeight / 2 };
       let firing = false;
       let ship = { x: innerWidth / 2, y: innerHeight / 2, vx: 0, vy: 0, angle: -Math.PI / 2, invulnerable: 0 };
-      let activePowerup = null;
+      const activePowerups = new Map();
       const textures = {};
       const textureSources = {
         background: "assets/galaxy-background.png",
@@ -304,7 +309,6 @@
       const alienImage = document.querySelector(".mascot");
       alienImage.addEventListener("error", () => reportAssetFailure(new Error("Could not load assets/alien.png")));
       if (alienImage.complete && !alienImage.naturalWidth) reportAssetFailure(new Error("Could not load assets/alien.png"));
-      powerupIcon.addEventListener("error", () => reportAssetFailure(new Error(`Could not load ${powerupIcon.getAttribute("src")}`)));
       function loadTexture(name, source) {
         return new Promise((resolve, reject) => {
           const image = new Image();
@@ -443,12 +447,38 @@
         score = 0; lives = difficultySettings[difficulty].lives; wave = 1;
         bullets.length = 0; asteroids.length = 0; powerups.length = 0; particles.length = 0;
         asteroidsToSpawn = 0; spawnTimer = 0;
-        activePowerup = null; powerupIndicator.hidden = true;
+        activePowerups.clear(); powerupList.replaceChildren(); powerupIndicator.hidden = true;
         ship = { x: width / 2, y: height / 2, vx: 0, vy: 0, angle: -Math.PI / 2, invulnerable: 2 };
         shootCooldown = 0; waveDelay = 0;
         scoreEl.textContent = "00000"; updateLives(); startWave();
       }
       function updateLives() { livesEl.textContent = lives > 0 ? Array(lives).fill("♥").join(" ") : "—"; }
+      function refreshPowerupIndicator() {
+        powerupList.replaceChildren();
+        for (const [type, effect] of activePowerups) {
+          const entry = document.createElement("span");
+          entry.className = "powerup-entry";
+          entry.dataset.type = type;
+          const icon = document.createElement("img");
+          icon.src = powerupTypes[type].icon;
+          icon.alt = "";
+          icon.addEventListener("error", () => reportAssetFailure(new Error(`Could not load ${icon.getAttribute("src")}`)), { once: true });
+          const label = document.createElement("span");
+          label.textContent = `${powerupTypes[type].label}${type === "shield" && effect.charges > 1 ? ` x${effect.charges}` : ""}`;
+          const duration = document.createElement("span");
+          duration.className = "powerup-duration";
+          duration.textContent = `${effect.remaining.toFixed(1)}s`;
+          entry.append(icon, label, duration);
+          powerupList.append(entry);
+        }
+        powerupIndicator.hidden = activePowerups.size === 0;
+      }
+      function updatePowerupTimers() {
+        for (const entry of powerupList.children) {
+          const effect = activePowerups.get(entry.dataset.type);
+          if (effect) entry.querySelector(".powerup-duration").textContent = `${effect.remaining.toFixed(1)}s`;
+        }
+      }
       function showOverlay(kicker, title, copy, button) {
         overlayKicker.textContent = kicker; overlayTitle.textContent = title;
         overlayCopy.textContent = copy; startButton.textContent = button; overlay.hidden = false;
@@ -493,20 +523,29 @@
         });
       }
       function activatePowerup(powerup) {
-        activePowerup = { type: powerup.type, remaining: 10 };
-        powerupIcon.src = powerupTypes[powerup.type].icon;
-        powerupName.textContent = powerupTypes[powerup.type].label;
-        powerupTimer.textContent = "10.0s";
-        powerupIndicator.hidden = false;
         burst(powerup.x, powerup.y, powerupTypes[powerup.type].color, 18, 120);
+        if (powerup.type === "life") {
+          lives++;
+          updateLives();
+          return;
+        }
+        const active = activePowerups.get(powerup.type);
+        if (active) {
+          active.remaining += 10;
+          if (powerup.type === "shield") active.charges++;
+        } else {
+          activePowerups.set(powerup.type, { remaining: 10, charges: 1 });
+        }
+        refreshPowerupIndicator();
       }
       function shoot() {
-        const type = activePowerup?.type || "normal";
-        const spread = type === "triple" ? [-.2, 0, .2] : [0];
-        const speed = type === "speed" ? 850 : type === "laser" ? 1050 : 500;
-        const color = type === "speed" ? [.3, .9, 1, .95] :
-          type === "laser" ? [.55, .65, 1, 1] :
-          type === "triple" ? [1, .45, .82, .95] : [1, .76, .38, .9];
+        const hasLaser = activePowerups.has("laser");
+        const hasSpeed = activePowerups.has("speed");
+        const hasTriple = activePowerups.has("triple");
+        const spread = hasTriple ? [-.2, 0, .2] : [0];
+        const speed = hasLaser ? 1050 : hasSpeed ? 850 : 500;
+        const color = hasLaser ? [.55, .65, 1, 1] :
+          hasSpeed ? [.3, .9, 1, .95] : [1, .76, .38, .9];
         const noseX = ship.x + Math.cos(ship.angle) * 19;
         const noseY = ship.y + Math.sin(ship.angle) * 19;
         for (const offset of spread) {
@@ -515,12 +554,12 @@
             x: noseX, y: noseY, previousX: noseX, previousY: noseY,
             vx: Math.cos(angle) * speed + ship.vx * .35,
             vy: Math.sin(angle) * speed + ship.vy * .35,
-            life: 1.1, type: type === "laser" ? "laser" : "normal",
-            radius: type === "laser" ? 5 : 3.5, color
+            life: 1.1, type: hasLaser ? "laser" : "normal",
+            radius: hasLaser ? 5 : 3.5, color
           });
         }
         burst(noseX, noseY, color, 3, 32);
-        shootCooldown = type === "laser" ? .14 : type === "triple" ? .25 : .19;
+        shootCooldown = hasLaser ? .14 : hasTriple ? .25 : .19;
       }
       function destroyAsteroid(index) {
         const asteroid = asteroids[index];
@@ -547,15 +586,16 @@
       function update(dt) {
         if (state !== "playing") return;
         shootCooldown -= dt;
-        if (activePowerup) {
-          activePowerup.remaining -= dt;
-          if (activePowerup.remaining <= 0) {
-            activePowerup = null;
-            powerupIndicator.hidden = true;
-          } else {
-            powerupTimer.textContent = `${activePowerup.remaining.toFixed(1)}s`;
+        let powerupExpired = false;
+        for (const [type, effect] of activePowerups) {
+          effect.remaining -= dt;
+          if (effect.remaining <= 0) {
+            activePowerups.delete(type);
+            powerupExpired = true;
           }
         }
+        if (powerupExpired) refreshPowerupIndicator();
+        updatePowerupTimers();
         ship.invulnerable = Math.max(0, ship.invulnerable - dt);
         const moveX = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft"));
         const moveY = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup"));
@@ -630,6 +670,16 @@
           }
           if (hit) continue;
           if (ship.invulnerable <= 0 && Math.hypot(ship.x - asteroid.x, ship.y - asteroid.y) < asteroid.radius + 11) {
+            const shield = activePowerups.get("shield");
+            if (shield) {
+              shield.charges--;
+              if (shield.charges <= 0) activePowerups.delete("shield");
+              ship.invulnerable = 1.5;
+              burst(ship.x, ship.y, powerupTypes.shield.color, 30, 190);
+              destroyAsteroid(i);
+              refreshPowerupIndicator();
+              continue;
+            }
             burst(ship.x, ship.y, [.34, .9, .88, 1], 26, 180);
             lives--; updateLives();
             if (lives <= 0) {
@@ -656,6 +706,15 @@
       }
 
       function drawShip() {
+        if (activePowerups.has("shield")) {
+          circle(ship.x, ship.y, 25, [.3, .8, 1, .08], 24);
+          for (let i = 0; i < 24; i++) {
+            const start = i / 24 * Math.PI * 2;
+            const end = (i + 1) / 24 * Math.PI * 2;
+            line(ship.x + Math.cos(start) * 25, ship.y + Math.sin(start) * 25,
+              ship.x + Math.cos(end) * 25, ship.y + Math.sin(end) * 25, 1.5, [.3, .8, 1, .75]);
+          }
+        }
         if (ship.invulnerable > 0 && Math.floor(ship.invulnerable * 9) % 2 === 0) return;
         const c = Math.cos(ship.angle), s = Math.sin(ship.angle);
         const point = (x, y) => [ship.x + x * c - y * s, ship.y + x * s + y * c];
@@ -686,10 +745,17 @@
         } else if (powerup.type === "laser") {
           line(powerup.x - 8, powerup.y, powerup.x + 8, powerup.y, 5, bright);
           line(powerup.x - 8, powerup.y, powerup.x + 8, powerup.y, 1.5, [1, 1, 1, alpha]);
-        } else {
+        } else if (powerup.type === "triple") {
           circle(powerup.x - 6, powerup.y, 3, bright, 8);
           circle(powerup.x, powerup.y, 3, bright, 8);
           circle(powerup.x + 6, powerup.y, 3, bright, 8);
+        } else if (powerup.type === "life") {
+          circle(powerup.x - 3, powerup.y - 3, 4, bright, 10);
+          circle(powerup.x + 3, powerup.y - 3, 4, bright, 10);
+          polygon([[powerup.x - 7, powerup.y - 1], [powerup.x + 7, powerup.y - 1], [powerup.x, powerup.y + 8]], bright);
+        } else {
+          polygon([[powerup.x - 7, powerup.y - 6], [powerup.x + 7, powerup.y - 6],
+            [powerup.x + 6, powerup.y + 1], [powerup.x, powerup.y + 8], [powerup.x - 6, powerup.y + 1]], bright);
         }
         for (let i = 0; i < powerup.hits; i++) {
           circle(powerup.x - 8 + i * 4, powerup.y + 11, 1.5, [1, .5, .75, alpha], 6);

@@ -37,10 +37,11 @@ On touch-enabled devices, dragging controls the aim. Movement and firing are des
 - Each destroyed large or medium asteroid splits into two smaller pieces.
 - Destroyed asteroids have a difficulty-dependent chance to drop a floating power-up cache. Up to three caches can be on screen at once; each expires after 12 seconds.
 - Shoot a cache five times to break it and activate its boost; touching it does not collect it. The cache artwork changes after each hit.
-- A boost lasts 10 seconds, and a newly opened cache replaces the current boost: **Fast Shots** travel faster, **Laser Bolts** are fast glowing projectiles, and **Triple Shot** fires a three-projectile spread.
+- Weapon boosts can be active together for 10 seconds each; opening another cache adds that effect instead of replacing the others. Reopening the same boost adds another 10 seconds. **Fast Shots** travel faster, **Laser Bolts** are fast glowing projectiles, and **Triple Shot** fires a three-projectile spread, so combining Laser Bolts and Triple Shot fires three laser bolts in different directions.
+- **Extra Life** immediately adds one life. **Shield** lasts 10 seconds or until it blocks an asteroid collision; a blocked asteroid breaks as if shot, and the ship is briefly protected from fragments. Collecting another shield adds a charge and 10 seconds.
 - Choose a difficulty before launching. **Easy** starts with four lives, five asteroids per wave, 0.9× speed, and a 24% cache drop chance. **Normal** starts with three lives, eight asteroids per wave, 1.2× speed, and an 18% drop chance. **Hard** starts with two lives, 12 asteroids per wave, 1.5× speed, and a 12% drop chance.
 - Each wave adds one asteroid on Easy, two on Normal, and three on Hard, up to 12, 20, or 28 starting asteroids respectively. New asteroids arrive one at a time from beyond the screen edges—every 0.7 seconds on Easy, 0.45 seconds on Normal, and 0.28 seconds on Hard—and drift generally toward the ship.
-- A collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
+- Without an active shield, a collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
 - Best scores are saved separately for each difficulty in the browser's `localStorage` on the current device and browser.
 
 ## Implementation
@@ -49,7 +50,7 @@ The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **
 
 - Custom WebGL 2 shaders render both colored geometry and textured sprites. Local PNG and SVG textures are loaded with linear filtering and alpha blending.
 - The galaxy background is cropped to fill the viewport without stretching. The ship and asteroids use centered, rotating sprites; the alien artwork appears on the launch and pause overlays.
-- Power-up caches use the matching SVG for their current hit stage; the HUD shows the icon for the activated boost.
+- Power-up caches use the matching SVG for their current hit stage; the HUD lists all active boosts and their timers.
 - If an asset cannot load, an on-screen error identifies the failed file and the game uses its procedural graphics as a fallback where available.
 - Circles, polygons, line segments, fallback stars, bullets, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
 - Canvas resolution follows the viewport and is capped at a device-pixel ratio of 2 for crisp rendering without excessive buffer size.
@@ -77,8 +78,10 @@ A browser and graphics driver supporting **WebGL 2** are required. The game show
 │   ├── boost-cache-hit-3.svg     # Cache after three hits
 │   ├── boost-cache-hit-4.svg     # Cache after four hits
 │   ├── galaxy-background.png     # Space background
+│   ├── icon-extra-life.svg       # Extra Life boost icon
 │   ├── icon-fast-shots.svg       # Fast Shots boost icon
 │   ├── icon-laser-bolts.svg      # Laser Bolts boost icon
+│   ├── icon-shield.svg           # Shield boost icon
 │   ├── icon-triple-shot.svg      # Triple Shot boost icon
 │   └── ship.png                  # Player ship sprite
 ├── index.html                    # Game, WebGL shaders, styles, and interface
