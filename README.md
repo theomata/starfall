@@ -34,6 +34,8 @@ On touch-enabled devices, dragging controls the aim. Movement and firing are des
 
 - Destroy asteroids with your shots and earn points. Large rocks are worth 20 points, medium fragments 50, and the smallest fragments 100.
 - Each destroyed large or medium asteroid splits into two smaller pieces.
+- Destroyed asteroids have an 18% chance to drop a floating power-up. Up to three drops can be on screen at once; each expires after 12 seconds.
+- Collecting a power-up activates one weapon boost for 10 seconds. A new pickup replaces the current boost: **Fast Shots** travel faster, **Laser Bolts** are fast glowing projectiles, and **Triple Shot** fires a three-projectile spread.
 - Clear all asteroids to advance to the next wave. Later waves contain more asteroids, up to a maximum of ten large starting rocks, and move faster.
 - The ship has three lives. A collision costs one life and briefly makes the ship invulnerable. Losing all lives ends the run.
 - Your best score is saved in the browser's `localStorage` on the current device and browser.
@@ -47,7 +49,7 @@ The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **
 - If a gameplay texture cannot load, an on-screen error identifies the failed asset and the game uses its procedural graphics as a fallback where available.
 - Circles, polygons, line segments, fallback stars, bullets, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
 - Canvas resolution follows the viewport and is capped at a device-pixel ratio of 2 for crisp rendering without excessive buffer size.
-- The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, collisions, wave progression, and particles are updated in JavaScript.
+- The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, power-up drops and timers, collisions, wave progression, and particles are updated in JavaScript.
 - The simulation uses simple circular collision bounds, screen-edge wrapping for the ship and asteroids, off-screen bullet cleanup, ship acceleration and drag, and split-on-destruction asteroid behavior.
 - The HUD and start, pause, and game-over overlays are regular accessible HTML elements layered over the WebGL canvas.
 - High scores are stored locally under the `starfall-best` key.
