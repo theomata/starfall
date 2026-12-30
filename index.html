@@ -41,6 +41,10 @@
       background: radial-gradient(ellipse at 50% 48%, #0b1024aa, #080b18cc 72%);
     }
     .panel { width: min(100%, 470px); text-align: center; }
+    .mascot {
+      display: block; width: 92px; height: 92px; object-fit: contain; margin: 0 auto 8px;
+      filter: drop-shadow(0 0 20px #70e4e588);
+    }
     .panel .eyebrow { margin-bottom: 14px; }
     h1 { margin: 0; font-size: clamp(46px, 10vw, 82px); line-height: .94; letter-spacing: -.075em; }
     .subtitle { margin: 20px auto 28px; max-width: 360px; color: #aab4cc; line-height: 1.65; font-size: 14px; }
@@ -53,6 +57,12 @@
     button:hover { background: #8af1e8; transform: translateY(-2px); }
     button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
     .overlay[hidden] { display: none; }
+    #asset-status {
+      position: fixed; z-index: 3; top: 76px; left: 50%; transform: translateX(-50%);
+      width: max-content; max-width: calc(100% - 32px); padding: 9px 13px; border-radius: 6px;
+      background: #321e28ee; color: #ffd5d5; font-size: 12px; text-align: center;
+    }
+    #asset-status[hidden] { display: none; }
     @media (max-width: 520px) {
       .hud { padding-top: 18px; }
       .brand strong, .stat strong { font-size: 16px; }
@@ -73,8 +83,10 @@
     </div>
   </header>
   <div class="controls"><kbd>W A S D</kbd> move &nbsp; <kbd>MOUSE</kbd> aim &nbsp; <kbd>CLICK</kbd> / <kbd>SPACE</kbd> fire &nbsp; <kbd>P</kbd> pause</div>
+  <div id="asset-status" role="status" aria-live="polite" hidden></div>
   <section class="overlay" id="overlay">
     <div class="panel">
+      <img class="mascot" src="assets/alien.png" alt="">
       <div class="eyebrow" id="overlay-kicker">A little space to breathe</div>
       <h1 id="overlay-title">STARFALL</h1>
       <p class="subtitle" id="overlay-copy">The asteroid belt is waking up. Pilot your ship, clear each wave, and see how long you can last.</p>
@@ -110,6 +122,22 @@
         in vec4 v_color;
         out vec4 outColor;
         void main() { outColor = v_color; }`;
+      const textureVertexSource = `#version 300 es
+        in vec2 a_position;
+        in vec2 a_uv;
+        uniform vec2 u_resolution;
+        out vec2 v_uv;
+        void main() {
+          vec2 clip = (a_position / u_resolution) * 2.0 - 1.0;
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          v_uv = a_uv;
+        }`;
+      const textureFragmentSource = `#version 300 es
+        precision mediump float;
+        in vec2 v_uv;
+        uniform sampler2D u_texture;
+        out vec4 outColor;
+        void main() { outColor = texture(u_texture, v_uv); }`;
 
       function compile(type, source) {
         const shader = gl.createShader(type);
@@ -141,6 +169,21 @@
       gl.vertexAttribPointer(colorLocation, 4, gl.FLOAT, false, stride, 2 * Float32Array.BYTES_PER_ELEMENT);
       const resolutionLocation = gl.getUniformLocation(program, "u_resolution");
 
+      const textureProgram = gl.createProgram();
+      gl.attachShader(textureProgram, compile(gl.VERTEX_SHADER, textureVertexSource));
+      gl.attachShader(textureProgram, compile(gl.FRAGMENT_SHADER, textureFragmentSource));
+      gl.linkProgram(textureProgram);
+      if (!gl.getProgramParameter(textureProgram, gl.LINK_STATUS)) {
+        throw new Error(`Texture shader link failed: ${gl.getProgramInfoLog(textureProgram)}`);
+      }
+      const textureBuffer = gl.createBuffer();
+      const texturePositionLocation = gl.getAttribLocation(textureProgram, "a_position");
+      const textureUvLocation = gl.getAttribLocation(textureProgram, "a_uv");
+      const textureResolutionLocation = gl.getUniformLocation(textureProgram, "u_resolution");
+      const samplerLocation = gl.getUniformLocation(textureProgram, "u_texture");
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
       const scoreEl = document.querySelector("#score");
       const bestEl = document.querySelector("#best");
       const waveEl = document.querySelector("#wave");
@@ -150,6 +193,7 @@
       const overlayKicker = document.querySelector("#overlay-kicker");
       const overlayTitle = document.querySelector("#overlay-title");
       const overlayCopy = document.querySelector("#overlay-copy");
+      const assetStatus = document.querySelector("#asset-status");
       const keys = new Set();
       const stars = [];
       const asteroids = [];
@@ -169,7 +213,61 @@
       let pointer = { x: innerWidth / 2, y: innerHeight / 2 };
       let firing = false;
       let ship = { x: innerWidth / 2, y: innerHeight / 2, vx: 0, vy: 0, angle: -Math.PI / 2, invulnerable: 0 };
+      const textures = {};
+      const textureSources = {
+        background: "assets/galaxy-background.png",
+        ship: "assets/ship.png",
+        asteroidLarge: "assets/asteroid-large.png",
+        asteroidMedium: "assets/asteroid-medium.png",
+        asteroidSmall: "assets/asteroid-small.png"
+      };
+      const assetFailures = [];
       bestEl.textContent = String(best).padStart(5, "0");
+
+      function reportAssetFailure(error) {
+        console.error(error);
+        assetFailures.push(error.message);
+        assetStatus.textContent = `Asset loading failed: ${assetFailures.join("; ")}. Gameplay uses procedural fallbacks where available.`;
+        assetStatus.hidden = false;
+      }
+      const alienImage = document.querySelector(".mascot");
+      alienImage.addEventListener("error", () => reportAssetFailure(new Error("Could not load assets/alien.png")));
+      if (alienImage.complete && !alienImage.naturalWidth) reportAssetFailure(new Error("Could not load assets/alien.png"));
+      function loadTexture(name, source) {
+        return new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => {
+            const texture = gl.createTexture();
+            if (!texture) {
+              reject(new Error(`Could not create WebGL texture for ${source}`));
+              return;
+            }
+            try {
+              gl.bindTexture(gl.TEXTURE_2D, texture);
+              gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+              const error = gl.getError();
+              if (error !== gl.NO_ERROR) {
+                gl.deleteTexture(texture);
+                reject(new Error(`Could not upload ${source} to WebGL (error ${error})`));
+                return;
+              }
+              textures[name] = { handle: texture, width: image.naturalWidth, height: image.naturalHeight };
+              resolve();
+            } catch (error) {
+              gl.deleteTexture(texture);
+              reject(new Error(`Could not upload ${source}: ${error.message}`));
+            }
+          };
+          image.onerror = () => reject(new Error(`Could not load ${source}`));
+          image.src = source;
+        }).catch(reportAssetFailure);
+      }
+      for (const [name, source] of Object.entries(textureSources)) loadTexture(name, source);
 
       function resize() {
         const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -178,6 +276,7 @@
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
         gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(program);
         gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
         gl.clearColor(0.031, 0.043, 0.09, 1);
         if (!stars.length) {
@@ -383,16 +482,75 @@
         const flame = (keys.has("w") || keys.has("a") || keys.has("s") || keys.has("d") ||
           keys.has("arrowup") || keys.has("arrowdown") || keys.has("arrowleft") || keys.has("arrowright")) ? 16 + Math.random() * 9 : 0;
         if (flame) polygon([point(-8, -5), point(-8 - flame, 0), point(-8, 5)], [1, .45, .24, .9]);
-        polygon([point(18, 0), point(-10, -9), point(-5, 0), point(-10, 9)], [.68, .96, .94, 1]);
-        polygon([point(8, 0), point(-7, -5), point(-4, 0), point(-7, 5)], [.16, .38, .5, 1]);
+        if (!textures.ship) {
+          polygon([point(18, 0), point(-10, -9), point(-5, 0), point(-10, 9)], [.68, .96, .94, 1]);
+          polygon([point(8, 0), point(-7, -5), point(-4, 0), point(-7, 5)], [.16, .38, .5, 1]);
+        }
+      }
+      function drawColoredVertices() {
+        if (!vertices.length) return;
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.enableVertexAttribArray(positionLocation);
+        gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, stride, 0);
+        gl.enableVertexAttribArray(colorLocation);
+        gl.vertexAttribPointer(colorLocation, 4, gl.FLOAT, false, stride, 2 * Float32Array.BYTES_PER_ELEMENT);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 6);
+      }
+      function drawTexture(texture, x, y, w, h, angle = 0, uv = [0, 0, 1, 1]) {
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const corners = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+        const positions = corners.map(([px, py]) => [
+          (x + px * c - py * s) * Math.min(devicePixelRatio || 1, 2),
+          (y + px * s + py * c) * Math.min(devicePixelRatio || 1, 2)
+        ]);
+        const [u0, v0, u1, v1] = uv;
+        const uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        const order = [0, 1, 2, 0, 2, 3];
+        const data = [];
+        for (const index of order) data.push(...positions[index], ...uvs[index]);
+        gl.useProgram(textureProgram);
+        gl.bindBuffer(gl.ARRAY_BUFFER, textureBuffer);
+        gl.enableVertexAttribArray(texturePositionLocation);
+        gl.vertexAttribPointer(texturePositionLocation, 2, gl.FLOAT, false, 4 * Float32Array.BYTES_PER_ELEMENT, 0);
+        gl.enableVertexAttribArray(textureUvLocation);
+        gl.vertexAttribPointer(textureUvLocation, 2, gl.FLOAT, false, 4 * Float32Array.BYTES_PER_ELEMENT, 2 * Float32Array.BYTES_PER_ELEMENT);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+        gl.uniform2f(textureResolutionLocation, canvas.width, canvas.height);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture.handle);
+        gl.uniform1i(samplerLocation, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      function drawBackground() {
+        const background = textures.background;
+        if (!background) return;
+        const imageAspect = background.width / background.height;
+        const viewAspect = width / height;
+        let uv = [0, 0, 1, 1];
+        if (viewAspect < imageAspect) {
+          const visibleWidth = viewAspect / imageAspect;
+          uv = [(1 - visibleWidth) / 2, 0, (1 + visibleWidth) / 2, 1];
+        } else if (viewAspect > imageAspect) {
+          const visibleHeight = imageAspect / viewAspect;
+          uv = [0, (1 - visibleHeight) / 2, 1, (1 + visibleHeight) / 2];
+        }
+        drawTexture(background, width / 2, height / 2, width, height, 0, uv);
       }
       function render(time) {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        drawBackground();
         vertices = [];
-        for (const star of stars) {
-          const twinkle = .6 + .4 * Math.sin(time * .001 + star.phase);
-          circle(star.x, star.y, star.size, [.55, .69, .95, star.alpha * twinkle], 5);
+        if (!textures.background) {
+          for (const star of stars) {
+            const twinkle = .6 + .4 * Math.sin(time * .001 + star.phase);
+            circle(star.x, star.y, star.size, [.55, .69, .95, star.alpha * twinkle], 5);
+          }
         }
         for (const asteroid of asteroids) {
+          const textureName = ["asteroidSmall", "asteroidMedium", "asteroidLarge"][asteroid.level];
+          if (textures[textureName]) continue;
           const points = asteroid.shape.map(([x, y]) => [
             asteroid.x + x * Math.cos(asteroid.rotation) - y * Math.sin(asteroid.rotation),
             asteroid.y + x * Math.sin(asteroid.rotation) + y * Math.cos(asteroid.rotation)
@@ -405,6 +563,26 @@
           circle(asteroid.x - asteroid.radius * .2, asteroid.y + asteroid.radius * .1, 2, [.38, .45, .6, .65], 7);
           circle(asteroid.x + asteroid.radius * .27, asteroid.y - asteroid.radius * .25, 1.4, [.38, .45, .6, .65], 7);
         }
+        if ((state === "playing" || state === "paused") && !textures.ship) drawShip();
+        drawColoredVertices();
+        vertices = [];
+        for (const asteroid of asteroids) {
+          const textureName = ["asteroidSmall", "asteroidMedium", "asteroidLarge"][asteroid.level];
+          const texture = textures[textureName];
+          if (texture) {
+            const size = asteroid.radius * 2.25;
+            drawTexture(texture, asteroid.x, asteroid.y, size, size, asteroid.rotation);
+          }
+        }
+        if ((state === "playing" || state === "paused") && textures.ship) {
+          drawShip();
+          drawColoredVertices();
+          vertices = [];
+          if (ship.invulnerable <= 0 || Math.floor(ship.invulnerable * 9) % 2 !== 0) {
+            drawTexture(textures.ship, ship.x, ship.y, 40, 40, ship.angle);
+          }
+        }
+        vertices = [];
         for (const bullet of bullets) {
           circle(bullet.x, bullet.y, 3, [1, .84, .48, 1], 8);
           circle(bullet.x, bullet.y, 6, [1, .57, .27, .25], 8);
@@ -413,13 +591,7 @@
           const color = particle.color.slice(); color[3] *= Math.min(1, particle.life / .2);
           circle(particle.x, particle.y, particle.size * Math.max(.2, particle.life / particle.maxLife), color, 6);
         }
-        if (state === "playing" || state === "paused") drawShip();
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        if (vertices.length) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
-          gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 6);
-        }
+        drawColoredVertices();
       }
       function frame(time) {
         const dt = Math.min((time - (lastTime || time)) / 1000, .04);

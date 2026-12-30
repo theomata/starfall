@@ -42,8 +42,10 @@ On touch-enabled devices, dragging controls the aim. Movement and firing are des
 
 The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **WebGL 2**; it has no framework or third-party dependencies.
 
-- A custom vertex shader converts pixel-space positions to clip space. A fragment shader passes per-vertex colors to the canvas.
-- Circles, polygons, line segments, stars, asteroids, bullets, the ship, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
+- Custom WebGL 2 shaders render both colored geometry and textured sprites. PNG textures are loaded locally, with linear filtering and alpha blending.
+- The galaxy background is cropped to fill the viewport without stretching. The ship and asteroids use centered, rotating sprites; the alien artwork appears on the launch and pause overlays.
+- If a gameplay texture cannot load, an on-screen error identifies the failed asset and the game uses its procedural graphics as a fallback where available.
+- Circles, polygons, line segments, fallback stars, bullets, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
 - Canvas resolution follows the viewport and is capped at a device-pixel ratio of 2 for crisp rendering without excessive buffer size.
 - The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, collisions, wave progression, and particles are updated in JavaScript.
 - The simulation uses simple circular collision bounds, screen-edge wrapping for the ship and asteroids, off-screen bullet cleanup, ship acceleration and drag, and split-on-destruction asteroid behavior.
@@ -58,8 +60,15 @@ A browser and graphics driver supporting **WebGL 2** are required. The game show
 
 ```text
 .
-├── index.html   # Game, WebGL shaders, styles, and interface
-└── README.md    # Game documentation
+├── assets/
+│   ├── alien.png                 # Overlay illustration
+│   ├── asteroid-large.png        # Large asteroid sprite
+│   ├── asteroid-medium.png       # Medium asteroid sprite
+│   ├── asteroid-small.png        # Small asteroid sprite
+│   ├── galaxy-background.png     # Space background
+│   └── ship.png                  # Player ship sprite
+├── index.html                    # Game, WebGL shaders, styles, and interface
+└── README.md                     # Game documentation
 ```
 
 ## Publishing and submission
@@ -68,7 +77,7 @@ To submit the project, create a **public** repository on GitHub, push these file
 
 ```sh
 git init
-git add index.html README.md
+git add index.html README.md assets/
 git commit -m "Create Starfall WebGL game"
 git branch -M main
 git remote add origin https://github.com/YOUR-USERNAME/starfall.git
