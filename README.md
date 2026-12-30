@@ -46,7 +46,7 @@ The game is implemented in `index.html` with plain JavaScript, HTML, CSS, and **
 - Circles, polygons, line segments, stars, asteroids, bullets, the ship, and particle effects are triangulated into a dynamic vertex buffer and drawn with `gl.TRIANGLES`.
 - Canvas resolution follows the viewport and is capped at a device-pixel ratio of 2 for crisp rendering without excessive buffer size.
 - The animation loop uses `requestAnimationFrame` with a capped delta time. Movement, asteroid rotation, firing, collisions, wave progression, and particles are updated in JavaScript.
-- The simulation uses simple circular collision bounds, screen-edge wrapping, ship acceleration and drag, and split-on-destruction asteroid behavior.
+- The simulation uses simple circular collision bounds, screen-edge wrapping for the ship and asteroids, off-screen bullet cleanup, ship acceleration and drag, and split-on-destruction asteroid behavior.
 - The HUD and start, pause, and game-over overlays are regular accessible HTML elements layered over the WebGL canvas.
 - High scores are stored locally under the `starfall-best` key.
 
